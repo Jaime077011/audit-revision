@@ -257,12 +257,13 @@ nav();
 .tts button.main{background:var(--bg);color:var(--ink)}
 .tts button:focus-visible,.sayhere:focus-visible{outline:3px solid #c4162f;outline-offset:2px}
 .tts[hidden]{display:none}
+.tts select{max-width:110px;background:transparent;color:inherit;border:2px solid currentColor;border-radius:999px;font:inherit;font-size:14px;font-weight:700;padding:0 8px;min-height:44px}.tts select[hidden]{display:none}.tts select option{color:#000}
 .saying{outline:4px solid var(--mango);outline-offset:4px;border-radius:14px}
 .sayhere{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;background:var(--soft2);color:var(--ink);border:2px solid var(--ink);border-radius:999px;font:inherit;font-weight:700;font-size:15px;min-height:40px;padding:0 14px;cursor:pointer}
 .ttsmsg{position:fixed;left:12px;right:12px;bottom:84px;z-index:50;background:var(--redbg);color:var(--red);border-radius:12px;padding:10px 14px;font-weight:600;text-align:center}
 body{padding-bottom:90px}
 </style>
-<div class="tts" id="tts" hidden><button class="main" id="ttsPlay"></button><button id="ttsRate">1×</button><button id="ttsStop" aria-label="Stop">■</button></div>
+<div class="tts" id="tts" hidden><button class="main" id="ttsPlay"></button><button id="ttsRate">1×</button><select id="ttsVoice" aria-label="Voice"></select><button id="ttsStop" aria-label="Stop">■</button></div>
 <script>
 (function(){
 const S=window.speechSynthesis; if(!S||!window.SpeechSynthesisUtterance) return;
@@ -287,7 +288,15 @@ function collect(fromSec){
     el.querySelectorAll('.box').forEach(b=>{if(b.closest('.sol'))return;list.push({el:b,txt:b.innerText})});
   });
   const out=[];list.forEach(it=>chunks(it.txt).forEach(c=>out.push({el:it.el,txt:c})));return out}
-function voice(){const vs=S.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith(AR?'ar':'en'));if(!vs.length)return null;return vs.find(v=>/google|natural|premium|enhanced/i.test(v.name))||vs.find(v=>v.localService)||vs[0]}
+const BAD=/albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|rocko|shelley|sandy|flo\b|eddy|reed|espeak|robot/i;
+function score(v){let n=0;const s=v.name||'';if(/premium|enhanced|natural|neural|online/i.test(s))n+=6;if(/google/i.test(s))n+=5;if(/samantha|ava|zoe|allison|susan|karen|daniel|moira|tessa|serena|nicky|aaron|evan|jenny|aria|guy|libby|sonia|majed|laila|tarik|maged|hoda/i.test(s))n+=3;if(v.default)n+=2;if(/en-(us|gb)|ar-(eg|sa)/i.test(v.lang||''))n+=1;if(BAD.test(s))n-=20;return n}
+function voices(){return S.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().replace('_','-').startsWith(AR?'ar':'en')).sort((a,b)=>score(b)-score(a))}
+const sel=document.getElementById('ttsVoice');const VKEY='tts-voice-'+(AR?'ar':'en');
+function fill(){const vs=voices().filter(v=>!BAD.test(v.name));if(!vs.length){sel.hidden=true;return}sel.hidden=false;let saved='';try{saved=localStorage.getItem(VKEY)||''}catch(e){}
+  sel.innerHTML='';vs.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name.replace(/\s*\(.*?\)\s*/g,' ').replace(/Microsoft |Google /,'').trim().slice(0,22);sel.appendChild(o)});
+  if(saved&&[...sel.options].some(o=>o.value===saved))sel.value=saved}
+sel.onchange=()=>{try{localStorage.setItem(VKEY,sel.value)}catch(e){}if(state==='play'){cur=null;S.cancel();speakNext()}};
+function voice(){const vs=voices();if(!vs.length)return null;return vs.find(v=>v.name===sel.value)||vs.find(v=>!BAD.test(v.name))||vs[0]}
 function mark(el){document.querySelectorAll('.saying').forEach(x=>x.classList.remove('saying'));if(el){el.classList.add('saying');const r=el.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-100)el.scrollIntoView({behavior:'smooth',block:'center'})}}
 function msg(t){let m=document.querySelector('.ttsmsg');if(!m){m=document.createElement('div');m.className='ttsmsg';m.setAttribute('role','status');document.body.appendChild(m)}m.textContent=t;setTimeout(()=>m.remove(),7000)}
 function speakNext(){
@@ -303,7 +312,7 @@ bp.onclick=()=>{if(state==='idle')start(null);else if(state==='play'){state='pau
 bs.onclick=stop;
 br.onclick=()=>{ri=(ri+1)%RATES.length;br.textContent=String(RATES[ri]).replace('0.','.')+'×';if(state==='play'){cur=null;S.cancel();speakNext()}};
 document.querySelectorAll('section.idea').forEach(sec=>{if(!sec.querySelector('.box'))return;const h=sec.querySelector('h2');if(!h)return;const b=document.createElement('button');b.className='sayhere';b.type='button';b.textContent=L.here;b.onclick=()=>start(sec);h.insertAdjacentElement('afterend',b)});
-S.getVoices(); if(S.onvoiceschanged!==undefined) S.onvoiceschanged=()=>{};
+fill(); if('onvoiceschanged' in S) S.onvoiceschanged=fill; setTimeout(fill,800);
 addEventListener('pagehide',()=>S.cancel());
 })();
 </script>
